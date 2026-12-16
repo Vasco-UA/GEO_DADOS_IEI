@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Real-time weather and air-quality dashboard for locations across Portugal, powered by Open-Meteo.">
+  <meta name="theme-color" content="#0a1020">
+  <title>Weather &amp; Environment Dashboard – Portugal</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ccircle cx='13' cy='13' r='5' fill='%2322d3ee'/%3E%3Cpath d='M11 24h11a4 4 0 0 0 0-8 6 6 0 0 0-11 2 3 3 0 0 0 0 6z' fill='%233b82f6'/%3E%3C/svg%3E">
+
+  <!-- Leaflet 1.9.4 + MarkerCluster 1.5.3 (pinned versions with Subresource Integrity) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
+        integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV" crossorigin="anonymous">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <!-- ============================== HEADER ============================== -->
+  <header class="app-header">
+    <div class="app-header__inner">
+      <div class="brand">
+        <svg class="brand__logo" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+          <rect width="40" height="40" rx="11" fill="#13203a"/>
+          <circle cx="16" cy="16" r="6" fill="#22d3ee"/>
+          <path d="M13 30h14a5 5 0 0 0 0-10 7.5 7.5 0 0 0-14 2.5 3.75 3.75 0 0 0 0 7.5z" fill="#3b82f6"/>
+        </svg>
+        <div class="brand__text">
+          <h1 class="brand__title">Weather &amp; Environment Dashboard</h1>
+          <p class="brand__subtitle">
+            <span class="country-badge"><span class="country-badge__flag" aria-hidden="true"></span>Portugal</span>
+            <span class="brand__tagline">Live conditions from Open-Meteo</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="last-update">
+          <span class="last-update__label">Last data update</span>
+          <span class="last-update__value">
+            <time id="last-update">—</time>
+            <span id="last-update-relative" class="last-update__relative"></span>
+          </span>
+        </div>
+
+        <div id="connection-status" class="connection" data-state="connecting" role="status" aria-live="polite">
+          <span class="connection__dot" aria-hidden="true"></span>
+          <span id="connection-text">Connecting…</span>
+        </div>
+
+        <button id="refresh-button" class="btn btn--primary" type="button" aria-describedby="refresh-hint">
+          <svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8"/>
+            <path d="M21 4v5h-5M3 20v-5h5"/>
+          </svg>
+          <span class="btn__label">Refresh</span>
+        </button>
+        <span id="refresh-hint" class="visually-hidden">Requests new data from Open-Meteo, bypassing the cache</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============================ ALERTS ================================ -->
+  <div class="alerts">
+    <div id="error-banner" class="banner banner--error" role="alert" hidden>
+      <svg class="banner__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>
+      </svg>
+      <p id="error-message" class="banner__text"></p>
+      <button id="error-retry" class="btn btn--ghost btn--small" type="button">Try again</button>
+    </div>
+    <div id="notice-region" class="notice-region" aria-live="polite"></div>
+  </div>
+
+  <main id="main" class="layout" tabindex="-1">
+    <!-- ========================= SUMMARY CARDS ========================== -->
+    <section id="summary" class="summary is-loading" aria-label="Summary of visible locations">
+      <article class="stat-card">
+        <div class="stat-card__icon stat-card__icon--locations" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        </div>
+        <div class="stat-card__body">
+          <h2 class="stat-card__label">Monitored locations</h2>
+          <p id="stat-locations" class="stat-card__value">—</p>
+          <p id="stat-locations-hint" class="stat-card__hint">&nbsp;</p>
+        </div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-card__icon stat-card__icon--temperature" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></svg>
+        </div>
+        <div class="stat-card__body">
+          <h2 class="stat-card__label">Average temperature</h2>
+          <p id="stat-temp" class="stat-card__value">—</p>
+          <p id="stat-temp-hint" class="stat-card__hint">&nbsp;</p>
+        </div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-card__icon stat-card__icon--humidity" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z"/></svg>
+        </div>
+        <div class="stat-card__body">
+          <h2 class="stat-card__label">Average humidity</h2>
+          <p id="stat-humidity" class="stat-card__value">—</p>
+          <p id="stat-humidity-hint" class="stat-card__hint">&nbsp;</p>
+        </div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-card__icon stat-card__icon--wind" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7"/></svg>
+        </div>
+        <div class="stat-card__body">
+          <h2 class="stat-card__label">Maximum wind speed</h2>
+          <p id="stat-wind" class="stat-card__value">—</p>
+          <p id="stat-wind-hint" class="stat-card__hint">&nbsp;</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- =================== FILTERS · MAP · DETAILS ====================== -->
+    <section class="workspace" aria-label="Map and locations">
+      <aside class="panel sidebar" aria-labelledby="filters-title">
+        <h2 id="filters-title" class="panel__title">Filters</h2>
+
+        <fieldset id="category-filters" class="filter-group">
+          <legend class="filter-group__legend">Category</legend>
+          <div class="chip-group">
+            <label class="chip">
+              <input type="radio" name="category" value="all" checked>
+              <span class="chip__label">All locations <span class="chip__count" data-count-for="all"></span></span>
+            </label>
+            <label class="chip">
+              <input type="radio" name="category" value="coastal">
+              <span class="chip__label"><span class="chip__dot" data-category="coastal" aria-hidden="true"></span>Coastal <span class="chip__count" data-count-for="coastal"></span></span>
+            </label>
+            <label class="chip">
+              <input type="radio" name="category" value="inland">
+              <span class="chip__label"><span class="chip__dot" data-category="inland" aria-hidden="true"></span>Inland <span class="chip__count" data-count-for="inland"></span></span>
+            </label>
+            <label class="chip">
+              <input type="radio" name="category" value="urban">
+              <span class="chip__label"><span class="chip__dot" data-category="urban" aria-hidden="true"></span>Urban <span class="chip__count" data-count-for="urban"></span></span>
+            </label>
+            <label class="chip">
+              <input type="radio" name="category" value="mountain">
+              <span class="chip__label"><span class="chip__dot" data-category="mountain" aria-hidden="true"></span>Mountain <span class="chip__count" data-count-for="mountain"></span></span>
+            </label>
+            <label class="chip">
+              <input type="radio" name="category" value="island">
+              <span class="chip__label"><span class="chip__dot" data-category="island" aria-hidden="true"></span>Island <span class="chip__count" data-count-for="island"></span></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="filter-group">
+          <legend class="filter-group__legend">Marker colour</legend>
+          <div class="segmented">
+            <label class="segmented__option">
+              <input type="radio" name="color-mode" value="temperature" checked>
+              <span>Temperature</span>
+            </label>
+            <label class="segmented__option">
+              <input type="radio" name="color-mode" value="category">
+              <span>Category</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="field-row">
+          <div class="field">
+            <label class="field__label" for="search-input">Search</label>
+            <input id="search-input" class="field__control" type="search" placeholder="Name or district…" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label class="field__label" for="sort-select">Sort by</label>
+            <select id="sort-select" class="field__control">
+              <option value="name">Name (A–Z)</option>
+              <option value="temp-desc">Warmest first</option>
+              <option value="temp-asc">Coldest first</option>
+              <option value="humidity-desc">Most humid first</option>
+              <option value="wind-desc">Windiest first</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="list-header">
+          <h2 id="list-title" class="panel__title">Visible locations</h2>
+          <span id="list-count" class="badge" aria-label="Number of visible locations">0</span>
+        </div>
+        <ul id="location-list" class="location-list" aria-labelledby="list-title" aria-busy="true"></ul>
+        <p id="list-empty" class="empty-state" hidden>No locations match the current filters.</p>
+      </aside>
+
+      <section class="panel map-panel" aria-label="Interactive map of Portugal">
+        <div id="map" class="map map--dark" role="application" aria-label="Map of Portugal with one marker per location. Use the location list for keyboard navigation."></div>
+
+        <div class="map-toolbar" role="group" aria-label="Map view">
+          <button class="map-toolbar__btn" type="button" data-region="mainland">Mainland</button>
+          <button class="map-toolbar__btn" type="button" data-region="madeira">Madeira</button>
+          <button class="map-toolbar__btn" type="button" data-region="azores">Azores</button>
+          <button class="map-toolbar__btn" type="button" data-region="all">All</button>
+          <button id="map-style-toggle" class="map-toolbar__btn map-toolbar__btn--icon" type="button" aria-pressed="true" title="Toggle dark map">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+            <span class="visually-hidden">Dark map</span>
+          </button>
+        </div>
+
+        <div id="map-legend" class="map-legend" aria-label="Map legend"></div>
+
+        <div id="map-loading" class="map-overlay" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Loading weather data…</span>
+        </div>
+        <div id="map-empty" class="map-overlay map-overlay--empty" hidden>
+          <span>No locations to display</span>
+        </div>
+      </section>
+
+      <aside class="panel details" aria-labelledby="details-title">
+        <div class="details__header">
+          <h2 id="details-title" class="panel__title">Location details</h2>
+          <button id="details-clear" class="icon-btn" type="button" aria-label="Clear selected location" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <div id="details-content" class="details__content" aria-live="polite"></div>
+      </aside>
+    </section>
+
+    <!-- ============================ CHARTS ============================== -->
+    <section class="charts" aria-label="Statistical charts">
+      <article class="panel chart-card">
+        <header class="chart-card__header">
+          <h2 class="panel__title">Temperature by location</h2>
+          <p class="chart-card__subtitle">Current air temperature at 2 m, °C</p>
+        </header>
+        <div id="temperature-chart-wrap" class="chart-wrap">
+          <canvas id="temperature-chart" role="img" aria-label="Horizontal bar chart comparing the current temperature of the visible locations"></canvas>
+        </div>
+        <p id="temperature-chart-empty" class="empty-state" hidden>No temperature data for the current selection.</p>
+      </article>
+
+      <article class="panel chart-card">
+        <header class="chart-card__header">
+          <h2 class="panel__title">Relative humidity by location</h2>
+          <p class="chart-card__subtitle">Current relative humidity at 2 m, %</p>
+        </header>
+        <div id="humidity-chart-wrap" class="chart-wrap">
+          <canvas id="humidity-chart" role="img" aria-label="Horizontal bar chart comparing the current relative humidity of the visible locations"></canvas>
+        </div>
+        <p id="humidity-chart-empty" class="empty-state" hidden>No humidity data for the current selection.</p>
+      </article>
+    </section>
+  </main>
+
+  <!-- ============================== FOOTER ============================== -->
+  <footer class="app-footer">
+    <p>
+      Weather and air-quality data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)
+      · Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
+      · <a href="/api/docs" target="_blank" rel="noopener">API documentation</a>
+    </p>
+    <p id="footer-cache" class="app-footer__cache"></p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Libraries (loaded before the application module) -->
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"
+          integrity="sha384-eXVCORTRlv4FUUgS/xmOyr66XBVraen8ATNLMESp92FKXLAMiKkerixTiBvXriZr" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"
+          integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
+  <script type="module" src="js/script.js"></script>
+</body>
+</html>

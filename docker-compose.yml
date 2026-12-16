@@ -1,0 +1,80 @@
+# Weather & Environment Dashboard – Portugal
+# Two application containers:
+#   frontend  Nginx: static dashboard + reverse proxy for /api/ (published on :8080)
+#   backend   FastAPI/Uvicorn: CSV + Open-Meteo + JSON cache (internal network only)
+#
+# Start with:  docker compose up --build
+# Open:        http://localhost:8080
+
+name: weather-dashboard
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: weather-dashboard-backend:1.0.0
+    restart: unless-stopped
+    environment:
+      APP_VERSION: "1.0.0"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Paths inside the container
+      LOCATIONS_CSV: /app/data/locations.csv
+      CACHE_DIR: /app/cache
+      # Cache behaviour
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-1800}
+      CACHE_MAX_STALE_SECONDS: ${CACHE_MAX_STALE_SECONDS:-86400}
+      REFRESH_MIN_INTERVAL_SECONDS: ${REFRESH_MIN_INTERVAL_SECONDS:-60}
+      UPSTREAM_FAILURE_BACKOFF_SECONDS: "60"
+      # Open-Meteo calls: worst case ≈ 8 s + 0.5 s + 8 s, below Nginx's 30 s read timeout
+      HTTP_TIMEOUT_SECONDS: "8"
+      HTTP_MAX_RETRIES: "1"
+      ENABLE_AIR_QUALITY: ${ENABLE_AIR_QUALITY:-true}
+      # The browser reaches the API through Nginx on the same origin, so CORS is
+      # not needed. Only the dashboard's own origin is listed (no "*").
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+    volumes:
+      # Persistent JSON cache (named volume, survives "docker compose down").
+      - weather_cache:/app/cache
+      # The locations CSV is mounted read-only from the host: edit it, then
+      # "docker compose restart backend" (no image rebuild needed).
+      - ./backend/data/locations.csv:/app/data/locations.csv:ro
+    # Port 8000 is reachable only on the internal network (no "ports:" mapping).
+    expose:
+      - "8000"
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: weather-dashboard-frontend:1.0.0
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy   # start Nginx only once the API answers /api/health
+        restart: true                # restart the frontend if the backend is recreated
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+networks:
+  app_net:
+    driver: bridge
+
+volumes:
+  weather_cache:

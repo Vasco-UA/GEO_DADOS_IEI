@@ -1,0 +1,36 @@
+id,name,district,category,latitude,longitude
+PT-LIS,Lisboa,Lisboa,urban,38.7223,-9.1393
+PT-OPO,Porto,Porto,urban,41.1579,-8.6291
+PT-BRG,Braga,Braga,urban,41.5454,-8.4265
+PT-CBR,Coimbra,Coimbra,urban,40.2033,-8.4103
+PT-LRA,Leiria,Leiria,urban,39.7436,-8.8071
+PT-STB,Setúbal,Setúbal,urban,38.5244,-8.8882
+PT-AVR,Aveiro,Aveiro,coastal,40.6405,-8.6538
+PT-VCT,Viana do Castelo,Viana do Castelo,coastal,41.6932,-8.8329
+PT-FIG,Figueira da Foz,Coimbra,coastal,40.1508,-8.8618
+PT-NAZ,Nazaré,Leiria,coastal,39.6021,-9.0710
+PT-PNI,Peniche,Leiria,coastal,39.3558,-9.3811
+PT-CSC,Cascais,Lisboa,coastal,38.6979,-9.4215
+PT-SNS,Sines,Setúbal,coastal,37.9560,-8.8698
+PT-LAG,Lagos,Faro,coastal,37.1028,-8.6731
+PT-FAO,Faro,Faro,coastal,37.0194,-7.9322
+PT-EVR,Évora,Évora,inland,38.5714,-7.9135
+PT-BJA,Beja,Beja,inland,38.0151,-7.8632
+PT-PTG,Portalegre,Portalegre,inland,39.2967,-7.4285
+PT-CTB,Castelo Branco,Castelo Branco,inland,39.8222,-7.4931
+PT-STR,Santarém,Santarém,inland,39.2362,-8.6859
+PT-VIS,Viseu,Viseu,inland,40.6566,-7.9125
+PT-VRL,Vila Real,Vila Real,inland,41.3006,-7.7441
+PT-BGC,Bragança,Bragança,inland,41.8061,-6.7567
+PT-GRD,Guarda,Guarda,mountain,40.5373,-7.2676
+PT-PDS,Penhas da Saúde,Castelo Branco,mountain,40.2833,-7.5500
+PT-MTR,Montalegre,Vila Real,mountain,41.8250,-7.7900
+PT-FNC,Funchal,Madeira,island,32.6669,-16.9241
+PT-PDL,Ponta Delgada,Açores,island,37.7412,-25.6756
+PT-AGH,Angra do Heroísmo,Açores,island,38.6553,-27.2207
+PT-HOR,Horta,Açores,island,38.5363,-28.6268
+TEST-01,Lisboa,Lisboa,urban,38.7223,-9.1393
+TEST-02,Registo sem latitude,Lisboa,urban,,-9.1000
+TEST-03,Latitude impossível,Lisboa,urban,95.0000,-9.1000
+TEST-04,Madrid,Madrid,urban,40.4168,-3.7038
+TEST-05,Categoria inválida,Porto,desert,41.1500,-8.6100

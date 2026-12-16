@@ -1,0 +1,7 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+backend/cache/*
+!backend/cache/.gitkeep
