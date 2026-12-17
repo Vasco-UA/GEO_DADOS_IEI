@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Real-time weather and air-quality dashboard for locations across Portugal, powered by Open-Meteo.">
+  <meta name="description" content="DETIGURO – weather and air-quality dashboard for Portugal, built for IEI at Universidade de Aveiro using Open-Meteo data.">
   <meta name="theme-color" content="#0a1020">
-  <title>Weather &amp; Environment Dashboard – Portugal</title>
+  <title>DETIGURO – Portugal Weather &amp; Air Quality</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ccircle cx='13' cy='13' r='5' fill='%2322d3ee'/%3E%3Cpath d='M11 24h11a4 4 0 0 0 0-8 6 6 0 0 0-11 2 3 3 0 0 0 0 6z' fill='%233b82f6'/%3E%3C/svg%3E">
 
-  <!-- Leaflet 1.9.4 + MarkerCluster 1.5.3 (pinned versions with Subresource Integrity) -->
+  <!-- Leaflet & MarkerCluster (CDN) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
@@ -18,7 +18,7 @@
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
 
-  <!-- ============================== HEADER ============================== -->
+  <!-- Header -->
   <header class="app-header">
     <div class="app-header__inner">
       <div class="brand">
@@ -28,10 +28,10 @@
           <path d="M13 30h14a5 5 0 0 0 0-10 7.5 7.5 0 0 0-14 2.5 3.75 3.75 0 0 0 0 7.5z" fill="#3b82f6"/>
         </svg>
         <div class="brand__text">
-          <h1 class="brand__title">DETI &amp; Guro</h1>
+          <h1 class="brand__title">DETIGURO</h1>
           <p class="brand__subtitle">
             <span class="country-badge"><span class="country-badge__flag" aria-hidden="true"></span>Portugal</span>
-            <span class="brand__tagline">Live conditions from Open-Meteo</span>
+            <span class="brand__tagline">UA / DETI · Live conditions from Open-Meteo</span>
           </p>
         </div>
       </div>
@@ -62,7 +62,7 @@
     </div>
   </header>
 
-  <!-- ============================ ALERTS ================================ -->
+  <!-- Error / warning banners -->
   <div class="alerts">
     <div id="error-banner" class="banner banner--error" role="alert" hidden>
       <svg class="banner__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -75,7 +75,7 @@
   </div>
 
   <main id="main" class="layout" tabindex="-1">
-    <!-- ========================= SUMMARY CARDS ========================== -->
+    <!-- Top summary cards -->
     <section id="summary" class="summary is-loading" aria-label="Summary of visible locations">
       <article class="stat-card">
         <div class="stat-card__icon stat-card__icon--locations" aria-hidden="true">
@@ -119,7 +119,7 @@
       </article>
     </section>
 
-    <!-- =================== FILTERS · MAP · DETAILS ====================== -->
+    <!-- Main workspace: filters, map, details -->
     <section class="workspace" aria-label="Map and locations">
       <aside class="panel sidebar" aria-labelledby="filters-title">
         <h2 id="filters-title" class="panel__title">Filters</h2>
@@ -229,7 +229,7 @@
       </aside>
     </section>
 
-    <!-- ============================ CHARTS ============================== -->
+    <!-- Bottom charts -->
     <section class="charts" aria-label="Statistical charts">
       <article class="panel chart-card">
         <header class="chart-card__header">
@@ -255,19 +255,20 @@
     </section>
   </main>
 
-  <!-- ============================== FOOTER ============================== -->
+  <!-- Footer -->
   <footer class="app-footer">
     <p>
-      Weather and air-quality data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)
-      · Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
-      · <a href="/api/docs" target="_blank" rel="noopener">API documentation</a>
+      <strong>DETIGURO</strong> · IEI Project – Universidade de Aveiro (DETI)
+      · Data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)
+      · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
+      · <a href="/api/docs" target="_blank" rel="noopener">API docs</a>
     </p>
     <p id="footer-cache" class="app-footer__cache"></p>
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- Libraries (loaded before the application module) -->
+  <!-- JS libraries -->
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"
