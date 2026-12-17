@@ -31,6 +31,4 @@ PT-AGH,Angra do Heroísmo,Açores,island,38.6553,-27.2207
 PT-HOR,Horta,Açores,island,38.5363,-28.6268
 TEST-01,Lisboa,Lisboa,urban,38.7223,-9.1393
 TEST-02,Registo sem latitude,Lisboa,urban,,-9.1000
-TEST-03,Latitude impossível,Lisboa,urban,95.0000,-9.1000
-TEST-04,Madrid,Madrid,urban,40.4168,-3.7038
-TEST-05,Categoria inválida,Porto,desert,41.1500,-8.6100
+
