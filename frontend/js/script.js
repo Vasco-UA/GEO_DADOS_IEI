@@ -1,28 +1,13 @@
-/* ==========================================================================
-   Weather & Environment Dashboard – Portugal · frontend logic
-   --------------------------------------------------------------------------
-   Talks to the FastAPI backend through relative URLs (/api/...), so it works
-   unchanged behind the Nginx reverse proxy. Leaflet (L), Leaflet.markercluster
-   and Chart.js are loaded as globals by index.html before this module.
+// DETIGURO – frontend logic (IEI / Universidade de Aveiro)
+// Talks to the FastAPI backend via /api/... behind Nginx.
 
-   Sections
-     1. Configuration & constants      7. Location list
-     2. Application state              8. Summary cards
-     3. DOM references                 9. Details panel
-     4. Utilities & formatting        10. Charts
-     5. API layer                     11. Header, status, alerts, toast
-     6. Map (markers, popups, legend) 12. Data loading & events · init
-   ========================================================================== */
-
-// --------------------------------------------------------------------------
-// 1. Configuration & constants
-// --------------------------------------------------------------------------
+// Config & constants
 const CONFIG = Object.freeze({
   API_BASE: "/api",
-  REQUEST_TIMEOUT_MS: 25_000, // the backend may retry Open-Meteo before answering
+  REQUEST_TIMEOUT_MS: 25_000,
   HEALTH_TIMEOUT_MS: 8_000,
   HEALTH_INTERVAL_MS: 60_000,
-  AUTO_RELOAD_MS: 10 * 60_000, // silent reload; the backend cache decides if Open-Meteo is called
+  AUTO_RELOAD_MS: 10 * 60_000,
   CLOCK_TICK_MS: 30_000,
   TOAST_MS: 4_500,
   SEARCH_DEBOUNCE_MS: 180,
@@ -38,9 +23,7 @@ const MAP_REGIONS = Object.freeze({
   all: [[32.4, -31.4], [42.2, -6.1]],
 });
 
-// Categorical colours in a fixed order (urban, coastal, inland, mountain, island).
-// Same values as the --cat-* CSS variables. The two-letter code is a second
-// encoding, so a category is never identified by colour alone.
+// Category colours match style.css
 const CATEGORY_META = Object.freeze({
   urban: { label: "Urban", code: "UR", color: "#338ced" },
   coastal: { label: "Coastal", code: "CO", color: "#e76624" },
@@ -50,7 +33,7 @@ const CATEGORY_META = Object.freeze({
 });
 const UNKNOWN_CATEGORY = Object.freeze({ label: "Other", code: "–", color: "#64748b" });
 
-// Diverging temperature scale: blue (cold) → neutral grey → red (warm).
+// Colour scale for temperature (°C)
 const TEMPERATURE_SCALE = Object.freeze([
   { max: 0, color: "#1757ac", label: "< 0°" },
   { max: 8, color: "#2370cd", label: "0–8°" },
@@ -85,38 +68,33 @@ const FIELD_LABELS = Object.freeze({
 
 const PREFERS_REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// --------------------------------------------------------------------------
-// 2. Application state (single source of truth for the UI)
-// --------------------------------------------------------------------------
+// UI state
 const state = {
-  category: "all", // server-side filter (?category=)
-  colorMode: "temperature", // marker colouring
-  search: "", // client-side text filter
+  category: "all",
+  colorMode: "temperature",
+  search: "",
   sort: "name",
-  records: [], // `data` array of the last successful /api/data response
-  meta: null, // `meta` object of the last successful response
+  records: [],
+  meta: null,
   selectedId: null,
   isLoading: false,
-  requestController: null, // AbortController of the in-flight /api/data request
+  requestController: null,
   connection: "connecting",
 };
 
-// Leaflet & Chart.js objects live here, not in global variables.
+// Leaflet & Chart.js instances
 const view = {
   map: null,
   tileLayer: null,
   cluster: null,
-  markers: new Map(), // location id -> L.Marker (lets us update instead of duplicating)
+  markers: new Map(),
   charts: { temperature: null, humidity: null },
   toastTimer: null,
 };
 
-// --------------------------------------------------------------------------
-// 3. DOM references
-// --------------------------------------------------------------------------
+// DOM references
 const dom = {};
 
-/** Find an element by id and fail loudly if the HTML and JS ever drift apart. */
 function byId(id) {
   const element = document.getElementById(id);
   if (!element) throw new Error(`Missing element #${id} in index.html`);
@@ -169,12 +147,9 @@ function cacheDom() {
   dom.colorModeInputs = document.querySelectorAll('input[name="color-mode"]');
 }
 
-// --------------------------------------------------------------------------
-// 4. Utilities & formatting
-// --------------------------------------------------------------------------
+// Helpers & formatting
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
-/** Escape text before inserting it into HTML (protects popups/lists from XSS). */
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
 }
@@ -186,7 +161,6 @@ function formatNumber(value, digits = 1) {
   return value.toLocaleString(CONFIG.LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-/** Number + unit, or "n/a" when the value is missing. */
 function withUnit(value, digits, unit) {
   return isNumber(value) ? `${formatNumber(value, digits)}${unit}` : "n/a";
 }
@@ -240,7 +214,7 @@ function cardinalDirection(degrees) {
 
 const mean = (values) => (values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null);
 
-/** Lower-case and strip accents so "evora" finds "Évora". */
+// Strip accents so "aveiro" or "evora" match cleanly
 function normalizeText(text) {
   return String(text ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase(CONFIG.LOCALE);
 }
@@ -262,7 +236,7 @@ function temperatureColor(temperature) {
   return TEMPERATURE_SCALE.find((step) => temperature < step.max).color;
 }
 
-/** Choose dark or white text, whichever contrasts more with the background. */
+// Pick dark or white text for best contrast on markers
 function readableTextColor(hex) {
   const channel = (i) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -270,7 +244,7 @@ function readableTextColor(hex) {
   };
   const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
   const contrastWithWhite = 1.05 / (luminance + 0.05);
-  const contrastWithDark = (luminance + 0.05) / 0.0105; // #0a1020 ≈ 0.0055 luminance
+  const contrastWithDark = (luminance + 0.05) / 0.0105;
   return contrastWithDark > contrastWithWhite ? "#0a1020" : "#ffffff";
 }
 
@@ -278,7 +252,7 @@ function getTemperature(record) {
   return record.weather?.temperature_c ?? null;
 }
 
-// Weather icons (inline SVG, 24×24, stroke-based).
+// Inline SVG weather icons
 const CLOUD_TOP = '<path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/>';
 const ICON_SHAPES = {
   clear: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -308,11 +282,8 @@ function weatherIconSvg(weather, extraClass = "") {
   return `<svg class="wx-icon wx-icon--${key} ${extraClass}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON_SHAPES[key]}</svg>`;
 }
 
-// --------------------------------------------------------------------------
-// 5. API layer
-// --------------------------------------------------------------------------
+// API layer
 class ApiError extends Error {
-  /** @param {string} message  @param {number} status 0 = network/timeout */
   constructor(message, status = 0) {
     super(message);
     this.name = "ApiError";
@@ -320,7 +291,6 @@ class ApiError extends Error {
   }
 }
 
-/** Extract a readable message from FastAPI's {"detail": ...} error bodies. */
 function extractDetail(body) {
   if (!body) return null;
   if (typeof body.detail === "string") return body.detail;
@@ -330,7 +300,6 @@ function extractDetail(body) {
   return null;
 }
 
-/** Combine the caller's abort signal with a timeout signal. */
 function combineSignals(signals) {
   if (typeof AbortSignal.any === "function") return AbortSignal.any(signals);
   const controller = new AbortController();
@@ -344,11 +313,6 @@ function combineSignals(signals) {
   return controller.signal;
 }
 
-/**
- * GET a JSON resource from the backend.
- * Throws ApiError for HTTP errors, timeouts, network failures and invalid JSON.
- * Re-throws the original AbortError when the caller cancelled the request.
- */
 async function fetchJson(url, { signal, timeoutMs = CONFIG.REQUEST_TIMEOUT_MS } = {}) {
   const timeoutController = new AbortController();
   const timer = setTimeout(() => timeoutController.abort(), timeoutMs);
@@ -384,7 +348,7 @@ async function fetchJson(url, { signal, timeoutMs = CONFIG.REQUEST_TIMEOUT_MS } 
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (timeoutController.signal.aborted) throw new ApiError("The server took too long to respond.", 0);
-    if (signal?.aborted) throw error; // cancelled by a newer request: handled by the caller
+    if (signal?.aborted) throw error;
     throw new ApiError("Cannot reach the backend. Check that the API is running.", 0);
   } finally {
     clearTimeout(timer);
@@ -399,7 +363,6 @@ function buildDataUrl({ category, refresh }) {
   return `${CONFIG.API_BASE}/data${query ? `?${query}` : ""}`;
 }
 
-/** Make sure the response has the shape produced by the backend's DataResponse model. */
 function assertDataResponse(payload) {
   const ok = payload
     && Array.isArray(payload.data)
@@ -411,9 +374,7 @@ function assertDataResponse(payload) {
   return payload;
 }
 
-// --------------------------------------------------------------------------
-// 6. Map: initialisation, markers, popups, legend
-// --------------------------------------------------------------------------
+// Map setup & markers
 function initMap() {
   if (!window.L) {
     showPersistentNotice("The map library could not be loaded. Check your internet connection and reload the page.");
@@ -431,17 +392,15 @@ function initMap() {
   });
   view.map.fitBounds(MAP_REGIONS.mainland, { padding: [20, 20] });
 
-  // Standard OpenStreetMap tiles (attribution required by the tile usage policy).
   view.tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(view.map);
 
-  // Clustering (optional extension). Falls back to a plain layer group.
   if (typeof L.markerClusterGroup === "function") {
     view.cluster = L.markerClusterGroup({
       showCoverageOnHover: false,
-      maxClusterRadius: 30, // only group markers that would really overlap
+      maxClusterRadius: 30,
       disableClusteringAtZoom: 9,
       spiderfyOnMaxZoom: true,
       animate: !PREFERS_REDUCED_MOTION,
@@ -456,7 +415,6 @@ function initMap() {
   }
   view.cluster.addTo(view.map);
 
-  // Keep Leaflet's size in sync with its container (responsive layouts, rotation).
   if ("ResizeObserver" in window) {
     new ResizeObserver(() => view.map.invalidateSize({ pan: false })).observe(dom.map);
   } else {
@@ -531,20 +489,14 @@ function createMarker(record) {
     className: "weather-popup",
     minWidth: 230,
     maxWidth: 280,
-    autoPanPaddingTopLeft: [50, 70], // keep the popup clear of the map toolbar
+    autoPanPaddingTopLeft: [50, 70],
     autoPanPaddingBottomRight: [40, 40],
   });
-  // Only the id is captured, so the handler never uses stale data.
   marker.on("click", () => selectLocation(record.id, { fromMap: true }));
   return marker;
 }
 
-/**
- * Synchronise markers with `records`:
- *   - remove markers whose location is no longer visible,
- *   - update existing markers in place (icon + popup),
- *   - create markers only for new locations (never duplicates).
- */
+// Update markers in place so we don't duplicate layers
 function renderMarkers(records) {
   if (!view.map) return;
   const visibleIds = new Set(records.map((r) => r.id));
@@ -588,7 +540,6 @@ function refreshMarkerIcon(id) {
   if (marker && record) marker.setIcon(buildMarkerIcon(record));
 }
 
-/** Fit the map to the visible records; prefer the mainland when it is present. */
 function fitToRecords(records) {
   if (!view.map || records.length === 0) return;
   const mainland = records.filter((r) => r.longitude > -10.5);
@@ -602,12 +553,10 @@ function showRegion(region) {
   view.map.fitBounds(MAP_REGIONS[region], { padding: [24, 24], animate: !PREFERS_REDUCED_MOTION });
 }
 
-/** Zoom/pan so the marker is visible (outside any cluster) and open its popup. */
 function focusMarker(id) {
   const marker = view.markers.get(id);
   if (!view.map || !marker) return;
   const open = () => {
-    // Centre the map ~110 px above the marker, so the popup (which opens upwards) has room.
     const zoom = Math.max(view.map.getZoom(), CONFIG.SELECT_ZOOM);
     const markerPoint = view.map.project(marker.getLatLng(), zoom);
     const center = view.map.unproject(markerPoint.subtract([0, 110]), zoom);
@@ -635,9 +584,7 @@ function renderLegend() {
   }
 }
 
-// --------------------------------------------------------------------------
-// 7. Location list
-// --------------------------------------------------------------------------
+// Location list & sorting
 const SORTERS = {
   name: (a, b) => a.name.localeCompare(b.name, "pt"),
   "temp-desc": byNumber((r) => r.weather?.temperature_c, -1),
@@ -646,7 +593,6 @@ const SORTERS = {
   "wind-desc": byNumber((r) => r.weather?.wind_speed_kmh, -1),
 };
 
-/** Numeric comparator; records without a value always go last. */
 function byNumber(getter, direction) {
   return (a, b) => {
     const va = getter(a);
@@ -661,7 +607,6 @@ function byNumber(getter, direction) {
 function renderList(records) {
   dom.listCount.textContent = String(records.length);
   dom.listEmpty.hidden = records.length > 0 || state.isLoading;
-  // The message depends on the current state, so it never stays stale after a recovery.
   dom.listEmpty.textContent = state.meta === null
     ? "Weather data could not be loaded."
     : "No locations match the current filters.";
@@ -704,9 +649,7 @@ function highlightListItem(id) {
   }
 }
 
-// --------------------------------------------------------------------------
-// 8. Summary cards (computed from the API response)
-// --------------------------------------------------------------------------
+// Summary cards
 function renderSummary(records) {
   dom.summary.classList.toggle("is-loading", state.meta === null && state.isLoading);
 
@@ -714,7 +657,6 @@ function renderSummary(records) {
   const humidities = records.map((r) => r.weather?.relative_humidity_pct).filter(isNumber);
   const windy = records.filter((r) => isNumber(r.weather?.wind_speed_kmh));
 
-  // Monitored locations
   dom.statLocations.textContent = state.meta ? String(records.length) : "—";
   if (state.meta) {
     const scope = state.search ? "match your search" : state.category === "all" ? "in the dataset" : `${categoryMeta(state.category).label.toLowerCase()} locations`;
@@ -722,41 +664,36 @@ function renderSummary(records) {
       ? `${state.meta.total_locations} ${scope}`
       : `${scope} · ${state.meta.total_locations} in total`;
   } else {
-    dom.statLocationsHint.textContent = " ";
+    dom.statLocationsHint.textContent = "\u00a0";
   }
 
-  // Average temperature
   if (temperatures.length) {
     dom.statTemp.innerHTML = `${formatNumber(mean(temperatures), 1)}<span class="stat-card__unit">°C</span>`;
     dom.statTempHint.textContent = `Min ${formatNumber(Math.min(...temperatures), 1)}° · Max ${formatNumber(Math.max(...temperatures), 1)}°`;
   } else {
     dom.statTemp.textContent = "—";
-    dom.statTempHint.textContent = state.meta ? "No temperature data" : " ";
+    dom.statTempHint.textContent = state.meta ? "No temperature data" : "\u00a0";
   }
 
-  // Average humidity
   if (humidities.length) {
     dom.statHumidity.innerHTML = `${formatNumber(mean(humidities), 0)}<span class="stat-card__unit">%</span>`;
     dom.statHumidityHint.textContent = `${humidities.length} of ${records.length} locations with data`;
   } else {
     dom.statHumidity.textContent = "—";
-    dom.statHumidityHint.textContent = state.meta ? "No humidity data" : " ";
+    dom.statHumidityHint.textContent = state.meta ? "No humidity data" : "\u00a0";
   }
 
-  // Maximum wind speed (+ where it was measured)
   if (windy.length) {
     const windiest = windy.reduce((best, r) => (r.weather.wind_speed_kmh > best.weather.wind_speed_kmh ? r : best));
     dom.statWind.innerHTML = `${formatNumber(windiest.weather.wind_speed_kmh, 1)}<span class="stat-card__unit">km/h</span>`;
     dom.statWindHint.textContent = `at ${windiest.name}`;
   } else {
     dom.statWind.textContent = "—";
-    dom.statWindHint.textContent = state.meta ? "No wind data" : " ";
+    dom.statWindHint.textContent = state.meta ? "No wind data" : "\u00a0";
   }
 }
 
-// --------------------------------------------------------------------------
-// 9. Details panel
-// --------------------------------------------------------------------------
+// Right details panel
 function metric(label, valueHtml) {
   return `<div class="metric"><dt>${label}</dt><dd>${valueHtml}</dd></div>`;
 }
@@ -842,9 +779,7 @@ function renderDetails(record) {
     </article>`;
 }
 
-// --------------------------------------------------------------------------
-// 10. Charts (Chart.js)
-// --------------------------------------------------------------------------
+// Charts (Chart.js)
 function initCharts() {
   if (!window.Chart) {
     dom.temperatureWrap.hidden = true;
@@ -939,14 +874,12 @@ function barOptions({ unit, digits, max }) {
   };
 }
 
-/** Update one chart in place (no re-creation, so no canvas leaks). */
 function updateBarChart(chart, wrap, emptyMessage, rows, colorFor) {
   const hasData = rows.length > 0;
   wrap.hidden = !hasData;
   emptyMessage.hidden = hasData;
   if (!chart) return;
 
-  // Height grows with the number of bars so labels never overlap.
   wrap.style.height = `${Math.max(180, rows.length * 24 + 50)}px`;
   chart.$locationIds = rows.map((r) => r.id);
   chart.data.labels = rows.map((r) => r.name);
@@ -973,9 +906,7 @@ function renderCharts(records) {
     () => HUMIDITY_COLOR);
 }
 
-// --------------------------------------------------------------------------
-// 11. Header, connection status, alerts, toast
-// --------------------------------------------------------------------------
+// Header, alerts & toast
 const CONNECTION_TEXT = {
   connecting: "Connecting…",
   online: "Backend online",
@@ -1057,14 +988,11 @@ function setLoading(isLoading, { overlay = true, refresh = false } = {}) {
   dom.summary.classList.toggle("is-loading", isLoading && state.meta === null);
 }
 
-// --------------------------------------------------------------------------
-// 12. Data loading, rendering pipeline, events, init
-// --------------------------------------------------------------------------
+// Data loading & events
 function findRecord(id) {
   return id ? state.records.find((r) => r.id === id) ?? null : null;
 }
 
-/** Records after the client-side search, sorted for display. */
 function getVisibleRecords() {
   const query = normalizeText(state.search.trim());
   const filtered = query
@@ -1073,7 +1001,6 @@ function getVisibleRecords() {
   return filtered.sort(SORTERS[state.sort] ?? SORTERS.name);
 }
 
-/** Single rendering pipeline: map, list, summary, charts and details stay in sync. */
 function renderAll({ fit = false } = {}) {
   const visible = getVisibleRecords();
   if (state.selectedId && !visible.some((r) => r.id === state.selectedId)) {
@@ -1090,14 +1017,8 @@ function renderAll({ fit = false } = {}) {
   if (fit) fitToRecords(visible);
 }
 
-/**
- * Load /api/data for the current category.
- *   refresh: add ?refresh=true (bypass the backend cache)
- *   silent:  no loading overlay (background reloads)
- *   fit:     fit the map to the new markers
- */
 async function loadData({ refresh = false, silent = false, fit = false } = {}) {
-  state.requestController?.abort(); // a newer request always wins
+  state.requestController?.abort();
   const controller = new AbortController();
   state.requestController = controller;
   setLoading(true, { overlay: !silent, refresh });
@@ -1118,7 +1039,7 @@ async function loadData({ refresh = false, silent = false, fit = false } = {}) {
 
     if (refresh) announceRefresh(payload.meta.cache);
   } catch (error) {
-    if (state.requestController !== controller) return; // superseded by a newer request
+    if (state.requestController !== controller) return;
     setLoading(false);
     handleLoadError(error);
   } finally {
@@ -1139,18 +1060,17 @@ function announceRefresh(cache) {
 
 function handleLoadError(error) {
   const message = error instanceof ApiError ? error.message : "Unexpected error while loading data.";
-  console.error("[dashboard] data request failed:", error);
+  console.error("[DETIGURO] data request failed:", error);
 
   if (!(error instanceof ApiError) || error.status === 0 || error.status >= 502) {
     setConnection(error.status === 503 ? "degraded" : "offline");
   }
 
   if (state.records.length) {
-    // Keep showing the last good data and explain what happened.
     showError(`${message} The data shown may be out of date.`);
   } else {
     showError(message);
-    renderAll(); // renderList shows the "could not be loaded" message
+    renderAll();
   }
 }
 
@@ -1166,7 +1086,7 @@ async function loadCategoryCounts() {
     const allSpan = dom.categoryFilters.querySelector('[data-count-for="all"]');
     if (allSpan) allSpan.textContent = String(total);
   } catch (error) {
-    console.warn("[dashboard] could not load category counts:", error);
+    console.warn("[DETIGURO] could not load category counts:", error);
   }
 }
 
@@ -1176,8 +1096,6 @@ async function checkHealth() {
     if (health.status !== "ok") throw new ApiError("Backend reported an unhealthy status.", 200);
     if (state.connection === "offline" || state.connection === "connecting") {
       setConnection("online");
-      // The backend is reachable again: reload, so the error banner and any
-      // out-of-date data are replaced (silently if data is already on screen).
       if (!state.isLoading) {
         const hasData = state.records.length > 0;
         loadData({ silent: hasData, fit: !hasData });
@@ -1188,7 +1106,6 @@ async function checkHealth() {
   }
 }
 
-/** Select a location from the map, the list or a chart. */
 function selectLocation(id, { fromMap = false } = {}) {
   const record = findRecord(id);
   if (!record) return;
@@ -1199,7 +1116,7 @@ function selectLocation(id, { fromMap = false } = {}) {
   refreshMarkerIcon(id);
   highlightListItem(id);
   renderDetails(record);
-  renderCharts(getVisibleRecords()); // highlight the selected bar
+  renderCharts(getVisibleRecords());
   if (!fromMap) focusMarker(id);
 }
 
@@ -1214,14 +1131,12 @@ function clearSelection() {
 }
 
 function bindEvents() {
-  // Category filter → new request to /api/data?category=...
   dom.categoryFilters.addEventListener("change", (event) => {
     if (event.target.name !== "category") return;
     state.category = event.target.value;
     loadData({ fit: true });
   });
 
-  // Marker colouring → re-render only (no request)
   for (const input of dom.colorModeInputs) {
     input.addEventListener("change", () => {
       state.colorMode = input.value;
@@ -1240,7 +1155,6 @@ function bindEvents() {
     renderList(getVisibleRecords());
   });
 
-  // One listener for the whole list (event delegation)
   dom.locationList.addEventListener("click", (event) => {
     const button = event.target.closest(".location-item");
     if (button) selectLocation(button.dataset.id);
