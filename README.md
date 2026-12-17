@@ -8,7 +8,7 @@ The backend reads a CSV of Portuguese locations, cleans it with Pandas, retrieve
 
 ---
 
-## Contents
+# Contents
 
 1. [Project overview](#1-project-overview)
 2. [Features](#2-features)
@@ -30,7 +30,7 @@ The backend reads a CSV of Portuguese locations, cleans it with Pandas, retrieve
 
 ---
 
-## 1. Project overview
+# 1. Project overview
 
 The dashboard answers a simple question: **what are the weather conditions right now in different parts of Portugal, and how do coastal, inland, urban, mountain and island locations compare?**
 
@@ -46,9 +46,9 @@ The application never invents values: if a measurement is missing or physically 
 
 ---
 
-## 2. Features
+# 2. Features
 
-### Interactive Leaflet map
+# Interactive Leaflet map
 - Map of Portugal with OpenStreetMap tiles (darkened to match the theme; a button switches to the normal light map).
 - One marker per location, showing the **rounded temperature** and coloured by temperature (blue = cold, grey = mild, red = warm).
 - Alternative colouring **by category**, where each marker also shows a two-letter code (UR, CO, IN, MT, IS).
@@ -57,37 +57,37 @@ The application never invents values: if a measurement is missing or physically 
 - **Marker clustering** (Leaflet.markercluster) for markers that would overlap when zoomed out.
 - Legend that changes with the colouring mode.
 
-### Portuguese weather locations
+# Portuguese weather locations
 - 30 locations: 6 urban, 9 coastal, 8 inland, 3 mountain and 4 island locations, covering every mainland district plus Madeira and the Azores.
 - The CSV also contains 5 deliberately invalid rows (ids `TEST-01`…`TEST-05`) to demonstrate the cleaning process. They are always rejected and never shown.
 
-### Open-Meteo integration
+# Open-Meteo integration
 - Current conditions from the **Forecast API**: temperature, feels-like temperature, relative humidity, precipitation, wind speed and direction, cloud cover, pressure, WMO weather code, day/night flag.
 - Current air quality from the **Air Quality API**: European AQI, PM2.5 and PM10.
 - All locations in **one request per API** (comma-separated coordinates).
 - Asynchronous requests with HTTPX, timeouts, one retry with backoff, handling of HTTP 429 (rate limit), HTTP 5xx, invalid JSON and connection errors.
 - If only the air-quality request fails, the weather data is still shown.
 
-### FastAPI REST API
+# FastAPI REST API
 - `GET /api/data` with filters (`category`, `district`, `min_temp`, `max_temp`) and `refresh=true`.
 - `GET /api/categories`, `GET /api/health`, `GET /api/locations`, `GET /api/stats`.
 - Input validation with clear error messages (HTTP 422), HTTP 503 when no weather data can be provided.
 - Interactive OpenAPI documentation at `/api/docs`.
 
-### CSV processing with Pandas
+# CSV processing with Pandas
 - Required columns are checked; whitespace is trimmed; empty cells become missing values.
 - Rows with missing values, non-numeric coordinates, impossible coordinates, coordinates outside Portugal or an invalid category are rejected.
 - Duplicates (same id, same name and district, or same coordinates) are removed.
 - A **cleaning report** lists every rejected row and the reason (`GET /api/locations` and the backend log).
 - Per-category statistics in `/api/stats` are calculated with Pandas `groupby`.
 
-### JSON file caching
+# JSON file caching
 - Results stored in `/app/cache/weather_cache.json` on a persistent Docker volume.
 - 30-minute expiry (configurable), atomic writes, automatic recovery from a corrupted file.
 - Manual refresh with `?refresh=true` (the dashboard's **Refresh** button).
 - Details in [Cache system](#10-cache-system).
 
-### Dynamic filtering
+# Dynamic filtering
 - **Category filter** (All, Coastal, Inland, Urban, Mountain, Island): sends a new request to `/api/data?category=…` and updates the map markers, the list, the summary cards and both charts without reloading the page.
 - **Search** by name or district (accents are ignored, so "evora" finds "Évora").
 - **Sorting** of the list (name, warmest, coldest, most humid, windiest).
@@ -97,20 +97,20 @@ The application never invents values: if a measurement is missing or physically 
 - Chart.js horizontal bar charts: **temperature by location** and **relative humidity by location**, built only from the API response and updated whenever the filter or search changes.
 - Summary cards calculated in the browser from the API response: number of locations, average temperature (with min/max), average humidity, maximum wind speed (and where).
 
-### Nginx reverse proxy
+# Nginx reverse proxy
 - Serves the static frontend.
 - Forwards every `/api/...` request to the FastAPI container, keeping the path and query string.
 - Returns a JSON error (HTTP 502) if the backend is down or too slow.
 - Adds security headers (including a Content-Security-Policy for the dashboard page) and gzip compression.
 
-### Docker Compose deployment
+# Docker Compose deployment
 - Exactly two application containers: `frontend` (Nginx) and `backend` (FastAPI).
 - One private network, one named volume for the cache, health checks and restart policies.
 - Only the frontend is published to the host (port 8080).
 
 ---
 
-## 3. Technologies
+# 3. Technologies
 
 | Technology | Version | Role in the project |
 |---|---|---|
@@ -303,7 +303,7 @@ When `min_temp` or `max_temp` is used, locations without a temperature value are
 ```json
 {
   "status": "ok",
-  "app": "Weather & Environment Dashboard – Portugal",
+  "app": "DETIGURO – Portugal",
   "version": "1.0.0",
   "time": "2026-12-10T15:10:31.763390Z",
   "locations_loaded": 30,
